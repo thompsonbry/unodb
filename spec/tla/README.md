@@ -23,6 +23,9 @@ Formal models verifying the concurrency protocol for the OLC
 | 14    | OLCChainCutVsSplit      | Chain cut vs split of a node it uses |
 | 15    | OLCIterReseek           | Iterator re-seek after failed step   |
 | 16    | OLCCollapseSurvivorLock | Two cuts collapsing one I4           |
+| 17    | OLCIterScanCollapse     | Whole scan across a remove           |
+| 18    | OLCSeekRoot             | try_seek root pointer handshake      |
+| 19    | OLCSeekMiss             | try_seek ancestor walk on a miss     |
 | H10   | OLCRemoveDescent        | Value bit vs pointer in remove       |
 
 Stage 13 models a descent at an inode's old depth while an I4 collapse or a
@@ -62,6 +65,30 @@ cut-point parent. It checks that both removes finish, under fairness, with
 the I4 below the root and at the root. Without the first rule the cuts
 deadlock; without either of the others they can restart each other
 forever.
+
+Stage 17 models a whole forward scan while a remove changes a node on
+the scan's stack: an in-place remove that shifts a node's later slots,
+or, with leaf nodes, the collapse of a two-child I4 into its survivor.
+It checks that the scan returns keys in order, never a key removed
+before its `next()` began, and every key that was never removed. Its bug
+demonstrations drop one check of a step and skip a key.
+
+Stage 18 models how `try_seek` starts from the root pointer while a
+writer splits, grows, collapses or empties the root. It checks that the
+seek acts only on a node that was the root when it locked it. The second
+root-pointer check, after the root node is locked, is required, despite
+its TODO: on the path that descends to a child the root pointer is not
+checked again, so without it a seek can descend from a root that a split
+pushed down. The bug demonstration drops that check. For a leaf root the
+check is redundant.
+
+Stage 19 models `try_seek`'s walk back up the stack after a seek miss
+(the node where the key byte has no next byte is not pushed) while writers
+insert, remove and replace nodes. It checks the true successor or
+predecessor without writers, that no key present throughout the seek is
+skipped, and that the walk acts only on validated nodes. Its bug
+demonstrations put back the extra `pop()` of #850 and drop the walk's
+version checks.
 
 H10 models a remove descent that reads a child's value bit after its check,
 against a concurrent remove or an insert that rewrites the slot and its bit

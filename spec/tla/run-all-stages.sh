@@ -77,6 +77,13 @@ run_stage "Stage 15: OLCIterReseek (prior() re-seek)" OLCIterReseek.tla OLCIterR
 run_stage "Stage 16: OLCCollapseSurvivorLock (two cuts, one I4)" OLCCollapseSurvivorLock.tla OLCCollapseSurvivorLock.cfg
 run_stage "Stage 16: OLCCollapseSurvivorLock (I4 at the root)" OLCCollapseSurvivorLock.tla OLCCollapseSurvivorLock_Root.cfg
 run_stage "Stage 16: root needs no SurvivorFirst" OLCCollapseSurvivorLock.tla OLCCollapseSurvivorLock_RootGrandparentFirst.cfg
+run_stage "Stage 17: OLCIterScanCollapse (packed values)" OLCIterScanCollapse.tla OLCIterScanCollapse.cfg
+run_stage "Stage 17: OLCIterScanCollapse (leaf nodes, collapse)" OLCIterScanCollapse.tla OLCIterScanCollapse_Leaf.cfg
+run_stage "Stage 18: OLCSeekRoot (inode root)" OLCSeekRoot.tla OLCSeekRoot.cfg
+run_stage "Stage 18: OLCSeekRoot (leaf root)" OLCSeekRoot.tla OLCSeekRoot_Leaf.cfg
+run_stage "Stage 18: a leaf root needs no second root check" OLCSeekRoot.tla OLCSeekRoot_Leaf_NoRP2.cfg
+run_stage "Stage 19: OLCSeekMiss (forward seek)" OLCSeekMiss.tla OLCSeekMiss.cfg
+run_stage "Stage 19: OLCSeekMiss (reverse seek)" OLCSeekMiss.tla OLCSeekMiss_Rev.cfg
 run_stage "H10: OLCRemoveDescent (VIS)" OLCRemoveDescent.tla OLCRemoveDescent_VIS.cfg
 run_stage "H10: OLCRemoveDescent (no VIS)" OLCRemoveDescent.tla OLCRemoveDescent_NoVIS.cfg
 echo
@@ -99,6 +106,13 @@ run_bugdemo "Stage 15: prior() re-seek to the modified keybuf_" OLCIterReseek.tl
 run_bugdemo "Stage 16: collapse waits for the survivor (deadlock)" OLCCollapseSurvivorLock.tla OLCCollapseSurvivorLock_BugDemo_Wait.cfg
 run_bugdemo "Stage 16: cut-point parent released first (livelock)" OLCCollapseSurvivorLock.tla OLCCollapseSurvivorLock_BugDemo_ReleaseCppFirst.cfg
 run_bugdemo "Stage 16: grandparent before survivor (livelock)" OLCCollapseSurvivorLock.tla OLCCollapseSurvivorLock_BugDemo_GrandparentFirst.cfg
+run_bugdemo "Stage 17: scan step without C2" OLCIterScanCollapse.tla OLCIterScanCollapse_BugDemo.cfg
+run_bugdemo "Stage 17: scan step without C2 (leaf nodes)" OLCIterScanCollapse.tla OLCIterScanCollapse_Leaf_BugDemo.cfg
+run_bugdemo "Stage 17: scan step without C3" OLCIterScanCollapse.tla OLCIterScanCollapse_BugDemo_C3.cfg
+run_bugdemo "Stage 18: seek without the second root check" OLCSeekRoot.tla OLCSeekRoot_BugDemo.cfg
+run_bugdemo "Stage 19: #850 extra pop before the walk (forward)" OLCSeekMiss.tla OLCSeekMiss_BugDemo.cfg
+run_bugdemo "Stage 19: #850 extra pop before the walk (reverse)" OLCSeekMiss.tla OLCSeekMiss_Rev_BugDemo.cfg
+run_bugdemo "Stage 19: walk without its validation" OLCSeekMiss.tla OLCSeekMiss_NoWalkCheck.cfg
 run_bugdemo "H10: value bit read after last check" OLCRemoveDescent.tla OLCRemoveDescent_BugDemo.cfg
 echo
 echo "=== Reachability guards (each must be violated, or its config is vacuous) ==="
@@ -115,6 +129,13 @@ run_bugdemo "Stage 14: inner shrink restarts after a split" OLCChainCutVsSplit.t
 run_bugdemo "Stage 15: next() re-seeks" OLCIterReseek.tla OLCIterReseek_Reach.cfg
 run_bugdemo "Stage 15: prior() re-seeks" OLCIterReseek.tla OLCIterReseek_Prior_Reach.cfg
 run_bugdemo "Stage 16: a cut restarts without waiting" OLCCollapseSurvivorLock.tla OLCCollapseSurvivorLock_Reach.cfg
+run_bugdemo "Stage 17: C2 restarts on shifted slots" OLCIterScanCollapse.tla OLCIterScanCollapse_Reach.cfg
+run_bugdemo "Stage 17: C2 restarts on shifted slots (leaf nodes)" OLCIterScanCollapse.tla OLCIterScanCollapse_Leaf_Reach.cfg
+run_bugdemo "Stage 17: C2 restarts on a shift of a min-size I4" OLCIterScanCollapse.tla OLCIterScanCollapse_ShiftB_Reach.cfg
+run_bugdemo "Stage 17: scan restarts on a collapsed I4" OLCIterScanCollapse.tla OLCIterScanCollapse_Collapse_Reach.cfg
+run_bugdemo "Stage 18: the second root check restarts a seek" OLCSeekRoot.tla OLCSeekRoot_Reach.cfg
+run_bugdemo "Stage 19: a seek-miss walk pops while a writer runs" OLCSeekMiss.tla OLCSeekMiss_Reach.cfg
+run_bugdemo "Stage 19: a walk ancestor check restarts the seek" OLCSeekMiss.tla OLCSeekMiss_RestartReach.cfg
 echo
 if [ $FAIL -eq 0 ]; then
 	echo -e "${GREEN}All stages passed!${NC}"
