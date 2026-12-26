@@ -710,7 +710,7 @@ UNODB_TYPED_TEST(ARTKeyViewOOMTest, BuildChainMultiNode) {
 // the root (I16 to I4, I48 to I16 or I256 to I48), which allocates one node.
 // OOM on that allocation must leave the tree unchanged: the chain and its
 // value are still reachable, so the remove must not have freed them yet.
-// A 9-byte long key gives a one-node chain; a 26-byte one gives three, so
+// A 9-byte long key gives a one-node chain; a 26-byte one gives four, so
 // the remove also walks up past further chain nodes before the shrink.
 template <class Db>
 class ARTRemoveChainOOMTest : public ::testing::Test {
@@ -762,7 +762,7 @@ constexpr auto one_node_chain_key = [](unodb::key_encoder& enc) {
   return unodb::test_data::make_key(enc, 0xF0, 1);
 };
 
-constexpr auto three_node_chain_key = [](unodb::key_encoder& enc) {
+constexpr auto multi_node_chain_key = [](unodb::key_encoder& enc) {
   return unodb::test_data::make_key_26(enc, 0xF0, 1);
 };
 
@@ -778,16 +778,16 @@ UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveChainShrinkNode256) {
   remove_chain_shrink_oom_test<TypeParam>(48, one_node_chain_key);
 }
 
-UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveLongChainShrinkNode16) {
-  remove_chain_shrink_oom_test<TypeParam>(4, three_node_chain_key);
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveMultiNodeChainShrinkNode16) {
+  remove_chain_shrink_oom_test<TypeParam>(4, multi_node_chain_key);
 }
 
-UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveLongChainShrinkNode48) {
-  remove_chain_shrink_oom_test<TypeParam>(16, three_node_chain_key);
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveMultiNodeChainShrinkNode48) {
+  remove_chain_shrink_oom_test<TypeParam>(16, multi_node_chain_key);
 }
 
-UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveLongChainShrinkNode256) {
-  remove_chain_shrink_oom_test<TypeParam>(48, three_node_chain_key);
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveMultiNodeChainShrinkNode256) {
+  remove_chain_shrink_oom_test<TypeParam>(48, multi_node_chain_key);
 }
 
 // ===================================================================
