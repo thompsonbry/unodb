@@ -705,13 +705,28 @@ UNODB_TYPED_TEST(ARTKeyViewOOMTest, BuildChainMultiNode) {
 }
 
 // Remove a key reached through a chain from a minimum-size inode: the root
-// holds n_short one-byte keys and one long key, which sits below a chain I4.
-// The remove unlinks the chain from the root by shrinking the root (I16 to
-// I4, I48 to I16 or I256 to I48), which allocates one node.  OOM on that
-// allocation must leave the tree unchanged: the chain and its value are
-// still reachable, so the remove must not have freed them yet.
-template <class TypeParam>
-void remove_chain_shrink_oom_test(unsigned n_short) {
+// holds n_short one-byte keys and one long key, which sits below a chain of
+// single-child I4s.  The remove unlinks the chain from the root by shrinking
+// the root (I16 to I4, I48 to I16 or I256 to I48), which allocates one node.
+// OOM on that allocation must leave the tree unchanged: the chain and its
+// value are still reachable, so the remove must not have freed them yet.
+// A 9-byte long key gives a one-node chain; a 26-byte one gives three, so
+// the remove also walks up past further chain nodes before the shrink.
+template <class Db>
+class ARTRemoveChainOOMTest : public ::testing::Test {
+ public:
+  using Test::Test;
+};
+
+using ARTRemoveChainTypes = ::testing::Types<
+    unodb::test::key_view_u64val_db, unodb::test::key_view_db,
+    unodb::test::key_view_u64val_mutex_db, unodb::test::key_view_mutex_db,
+    unodb::test::key_view_u64val_olc_db, unodb::test::key_view_olc_db>;
+
+UNODB_TYPED_TEST_SUITE(ARTRemoveChainOOMTest, ARTRemoveChainTypes)
+
+template <class TypeParam, typename MakeLongKey>
+void remove_chain_shrink_oom_test(unsigned n_short, MakeLongKey make_long) {
   const auto v = unodb::test::get_test_value<TypeParam>(0);
   const auto v_long = unodb::test::get_test_value<TypeParam>(1);
 
@@ -722,7 +737,7 @@ void remove_chain_shrink_oom_test(unsigned n_short) {
     short_keys.push_back(unodb::test_data::make_short_key(
         encs[i], static_cast<std::uint8_t>(i + 1)));
   unodb::key_encoder enc_long;
-  const auto long_key = unodb::test_data::make_key(enc_long, 0xF0, 1);
+  const auto long_key = make_long(enc_long);
 
   oom_test<TypeParam>(
       2,
@@ -734,23 +749,45 @@ void remove_chain_shrink_oom_test(unsigned n_short) {
         verifier.remove(long_key);
       },
       [&](unodb::test::tree_verifier<TypeParam>& verifier) {
-        UNODB_ASSERT_TRUE(verifier.get_db().get(long_key).has_value());
+        // The verifier dropped long_key before the remove threw; the tree
+        // must still hold it with its value.
+        ASSERT_VALUE_FOR_KEY(TypeParam, verifier.get_db(), long_key, v_long);
       },
       [&](unodb::test::tree_verifier<TypeParam>& verifier) {
         verifier.check_absent_keys({long_key});
       });
 }
 
-UNODB_TYPED_TEST(ARTKeyViewOOMTest, RemoveChainShrinkNode16) {
-  remove_chain_shrink_oom_test<TypeParam>(4);
+constexpr auto one_node_chain_key = [](unodb::key_encoder& enc) {
+  return unodb::test_data::make_key(enc, 0xF0, 1);
+};
+
+constexpr auto three_node_chain_key = [](unodb::key_encoder& enc) {
+  return unodb::test_data::make_key_26(enc, 0xF0, 1);
+};
+
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveChainShrinkNode16) {
+  remove_chain_shrink_oom_test<TypeParam>(4, one_node_chain_key);
 }
 
-UNODB_TYPED_TEST(ARTKeyViewOOMTest, RemoveChainShrinkNode48) {
-  remove_chain_shrink_oom_test<TypeParam>(16);
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveChainShrinkNode48) {
+  remove_chain_shrink_oom_test<TypeParam>(16, one_node_chain_key);
 }
 
-UNODB_TYPED_TEST(ARTKeyViewOOMTest, RemoveChainShrinkNode256) {
-  remove_chain_shrink_oom_test<TypeParam>(48);
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveChainShrinkNode256) {
+  remove_chain_shrink_oom_test<TypeParam>(48, one_node_chain_key);
+}
+
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveLongChainShrinkNode16) {
+  remove_chain_shrink_oom_test<TypeParam>(4, three_node_chain_key);
+}
+
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveLongChainShrinkNode48) {
+  remove_chain_shrink_oom_test<TypeParam>(16, three_node_chain_key);
+}
+
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveLongChainShrinkNode256) {
+  remove_chain_shrink_oom_test<TypeParam>(48, three_node_chain_key);
 }
 
 // ===================================================================
