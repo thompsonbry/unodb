@@ -234,12 +234,12 @@ class db final {
   /// Tagged return from build_subtree: pointer + whether it's a VIS packed
   /// value (not a real heap pointer — must not be passed to delete_subtree).
   using build_result =
-      detail::bulk_build_result<detail::art_policy<Key, Value>>;
+      detail::bulk_build_result<detail::art_policy<Key, Value, HeapTag>>;
 
   /// RAII guard for subtrees during bulk construction.
   /// Skips deallocation for VIS packed values (not heap-allocated).
   using bulk_subtree_guard =
-      detail::bulk_subtree_guard<detail::art_policy<Key, Value>>;
+      detail::bulk_subtree_guard<detail::art_policy<Key, Value, HeapTag>>;
 
   /// Tree depth tracking type.
   using tree_depth_type = detail::tree_depth<art_key_type>;
@@ -512,8 +512,12 @@ class db final {
     /// Return the key associated with the current position of the iterator.
     ///
     /// For full_key_in_inode_path trees, returns a transient_key_view that is
-    /// valid only until the next iterator movement.  For other trees,
-    /// returns a key_view into the leaf (stable for the leaf's lifetime).
+    /// valid only until the next iterator movement.  With a heap, the key is
+    /// recovered from the heap into an iterator-owned buffer, and the
+    /// returned transient_key_view is valid only until the next get_key() or
+    /// iterator movement; this throws only if the heap's extract_key() can
+    /// throw.  For other trees, returns a key_view into the leaf (stable for
+    /// the leaf's lifetime).
     ///
     /// \pre The iterator MUST be valid().
     [[nodiscard]] get_key_result get_key() const

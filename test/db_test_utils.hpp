@@ -691,7 +691,7 @@ class [[nodiscard]] tree_verifier final {
       unodb::key_encoder kbuf;
       for (const auto& [key, value] : values) {
         std::ignore = value;
-        std::optional<std::uint64_t> result;
+        std::optional<typename Db::value_type> result;
         if constexpr (is_olc_db<Db>) {
           const quiescent_state_on_scope_exit qsbr_after_get{};
           result = (*test_db_).get(*key);
