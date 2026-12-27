@@ -576,9 +576,17 @@ class olc_db final {
 
     /// Return the key associated with the current position of the iterator.
     ///
+    /// For full_key_in_inode_path trees, the key is rebuilt from the inode
+    /// path and is valid only until the next iterator movement.  With a heap,
+    /// the key is recovered from the heap into an iterator-owned buffer and
+    /// is valid only until the next get_key() or iterator movement; this
+    /// throws only if the heap's extract_key() can throw.  For other trees,
+    /// the key is a view into the leaf (stable for the leaf's lifetime).
+    ///
     /// \pre The iterator MUST be valid().
     [[nodiscard]] get_key_result get_key() const
-        noexcept(!art_policy::has_heap);
+        noexcept(!art_policy::has_heap ||
+                 detail::nothrow_extract_key_v<HeapTag, Value>);
 
     /// Return the value_view associated with the current position of
     /// the iterator.
@@ -5020,7 +5028,8 @@ UNODB_DETAIL_DISABLE_GCC_WARNING("-Wsuggest-attribute=pure")
 template <typename Key, typename Value, typename HeapTag>
 typename olc_db<Key, Value, HeapTag>::iterator::get_key_result
 olc_db<Key, Value, HeapTag>::iterator::get_key() const
-    noexcept(!art_policy::has_heap) {
+    noexcept(!art_policy::has_heap ||
+             detail::nothrow_extract_key_v<HeapTag, Value>) {
   UNODB_DETAIL_ASSERT(valid());  // by contract
   if constexpr (art_policy::full_key_in_inode_path) {
     return transient_key_view{keybuf_.get_key_view()};
