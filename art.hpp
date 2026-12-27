@@ -503,21 +503,23 @@ class db final {
     /// LTE the search_key and invalidated if there is no such entry.
     iterator& seek(art_key_type search_key, bool& match, bool fwd = true);
 
-    /// Return type for get_key(): key_view when the leaf stores the key,
-    /// transient_key_view when the key is reconstructed from the inode path.
+    /// Return type for get_key(): transient_key_view when the key is
+    /// reconstructed from the inode path, key_view otherwise (a leaf key, or
+    /// a key from the heap).
     using get_key_result = std::conditional_t<
-        detail::art_policy<Key, Value>::full_key_in_inode_path,
+        detail::art_policy<Key, Value, HeapTag>::full_key_in_inode_path,
         transient_key_view, key_view>;
 
     /// Return the key associated with the current position of the iterator.
     ///
     /// For full_key_in_inode_path trees, returns a transient_key_view that is
-    /// valid only until the next iterator movement.  With a heap, the key is
-    /// recovered from the heap into an iterator-owned buffer, and the
-    /// returned transient_key_view is valid only until the next get_key() or
-    /// iterator movement; this throws only if the heap's extract_key() can
-    /// throw.  For other trees, returns a key_view into the leaf (stable for
-    /// the leaf's lifetime).
+    /// valid only until the next iterator movement.  With a heap, returns the
+    /// key_view from the heap's extract_key(), which may use an
+    /// iterator-owned buffer: the key is valid at least until the next
+    /// get_key() or iterator movement, and longer if the heap returns a view
+    /// into its own stable storage.  This throws only if the heap's
+    /// extract_key() can throw.  For other trees, returns a key_view into the
+    /// leaf (stable for the leaf's lifetime).
     ///
     /// \pre The iterator MUST be valid().
     [[nodiscard]] get_key_result get_key() const
@@ -2604,7 +2606,7 @@ db<Key, Value, HeapTag>::iterator::get_key() const
     const auto& node = stack_.top().node;
     const auto value_id = art_policy::unpack_value(node);
     const auto kv = db_.heap_.heap.extract_key(value_id, get_key_buf_);
-    return transient_key_view{kv};
+    return kv;
   } else {
     const auto& e = stack_.top();
     const auto& node = e.node;

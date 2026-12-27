@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <span>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -61,6 +62,14 @@ constexpr bool get_key_noexcept_matches_heap() noexcept {
 
 static_assert(get_key_noexcept_matches_heap<unodb::db>());
 static_assert(get_key_noexcept_matches_heap<unodb::olc_db>());
+
+/// With a heap, both db flavours return the heap's key_view from get_key().
+static_assert(std::is_same_v<unodb::db<unodb::key_view, std::uint64_t,
+                                       TestHeap>::iterator::get_key_result,
+                             unodb::key_view>);
+static_assert(std::is_same_v<unodb::olc_db<unodb::key_view, std::uint64_t,
+                                           TestHeap>::iterator::get_key_result,
+                             unodb::key_view>);
 
 /// Test fixture providing QSBR context.
 UNODB_DETAIL_DISABLE_MSVC_WARNING(26432)
