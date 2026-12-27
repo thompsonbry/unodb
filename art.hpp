@@ -39,7 +39,7 @@ namespace unodb {
 
 namespace detail {
 
-template <typename Key, typename Value, typename HeapTag = void>
+template <typename Key, typename Value>
 class inode;
 
 template <typename Key, typename Value, typename HeapTag = void>
@@ -90,7 +90,7 @@ struct impl_helpers;
 /// ART policy configuration.
 template <typename Key, typename Value, typename HeapTag = void>
 using inode_defs =
-    basic_inode_def<inode<Key, Value, HeapTag>, inode_4<Key, Value, HeapTag>,
+    basic_inode_def<inode<Key, Value>, inode_4<Key, Value, HeapTag>,
                     inode_16<Key, Value, HeapTag>,
                     inode_48<Key, Value, HeapTag>,
                     inode_256<Key, Value, HeapTag>>;
@@ -117,8 +117,8 @@ using art_policy =
 ///
 /// Provides common functionality for inode_4, inode_16, inode_48, and
 /// inode_256.
-template <typename Key, typename Value, typename HeapTag = void>
-using inode_base = basic_inode_impl<art_policy<Key, Value, HeapTag>>;
+template <typename Key, typename Value>
+using inode_base = basic_inode_impl<art_policy<Key, Value>>;
 
 /// Leaf node type for non-thread-safe ART.
 ///
@@ -130,8 +130,8 @@ using leaf_type = basic_leaf<leaf_key_type<Key, Value>, node_header>;
 ///
 /// Serves as a common base for all internal node types, allowing polymorphic
 /// access to inode_4, inode_16, inode_48, and inode_256.
-template <typename Key, typename Value, typename HeapTag>
-class inode : public inode_base<Key, Value, HeapTag> {};
+template <typename Key, typename Value>
+class inode : public inode_base<Key, Value> {};
 
 /// Forward declarations of bulk_load algorithm and helpers.
 template <typename Db, typename Fork, typename RandomIt>
@@ -170,7 +170,7 @@ class db final {
   using get_result = std::optional<value_type>;
 
   /// Base class type for internal nodes.
-  using inode_base = detail::inode_base<Key, Value, HeapTag>;
+  using inode_base = detail::inode_base<Key, Value>;
 
   /// Internal encoded key type used for tree operations.
   using art_key_type = detail::basic_art_key<Key>;
@@ -234,12 +234,12 @@ class db final {
   /// Tagged return from build_subtree: pointer + whether it's a VIS packed
   /// value (not a real heap pointer — must not be passed to delete_subtree).
   using build_result =
-      detail::bulk_build_result<detail::art_policy<Key, Value, HeapTag>>;
+      detail::bulk_build_result<detail::art_policy<Key, Value>>;
 
   /// RAII guard for subtrees during bulk construction.
   /// Skips deallocation for VIS packed values (not heap-allocated).
   using bulk_subtree_guard =
-      detail::bulk_subtree_guard<detail::art_policy<Key, Value, HeapTag>>;
+      detail::bulk_subtree_guard<detail::art_policy<Key, Value>>;
 
   /// Tree depth tracking type.
   using tree_depth_type = detail::tree_depth<art_key_type>;
@@ -512,17 +512,12 @@ class db final {
     /// Return the key associated with the current position of the iterator.
     ///
     /// For full_key_in_inode_path trees, returns a transient_key_view that is
-    /// valid only until the next iterator movement.  With a heap, the key is
-    /// recovered from the heap into an iterator-owned buffer, and the
-    /// returned transient_key_view is valid only until the next get_key() or
-    /// iterator movement; this throws only if the heap's extract_key() can
-    /// throw.  For other trees, returns a key_view into the leaf (stable for
-    /// the leaf's lifetime).
+    /// valid only until the next iterator movement.  For other trees,
+    /// returns a key_view into the leaf (stable for the leaf's lifetime).
     ///
     /// \pre The iterator MUST be valid().
     [[nodiscard]] get_key_result get_key() const
-        noexcept(!art_policy::has_heap ||
-                 detail::nothrow_extract_key_v<HeapTag, Value>);
+        noexcept(!art_policy::has_heap);
 
     /// Return the value_view associated with the current position of
     /// the iterator.
@@ -1021,7 +1016,7 @@ class db final {
   using header_type = typename art_policy::header_type;
 
   /// Internal node base type.
-  using inode_type = detail::inode<Key, Value, HeapTag>;
+  using inode_type = detail::inode<Key, Value>;
 
   /// Node type with 4 children.
   using inode_4 = detail::inode_4<Key, Value, HeapTag>;
@@ -1473,8 +1468,7 @@ detail::node_ptr* impl_helpers::add_or_choose_subtree(
 
     if constexpr (!std::is_same_v<INode, inode_256<Key, Value, HeapTag>>) {
       if (UNODB_DETAIL_UNLIKELY(children_count == INode::capacity)) {
-        if constexpr (art_policy<Key, Value, HeapTag>::full_key_in_inode_path ||
-                      art_policy<Key, Value, HeapTag>::has_heap) {
+        if constexpr (art_policy<Key, Value, HeapTag>::full_key_in_inode_path) {
           const auto chain_start =
               static_cast<tree_depth<basic_art_key<Key>>>(depth + 1);
           if (chain_start < k.size()) {
@@ -1511,8 +1505,7 @@ detail::node_ptr* impl_helpers::add_or_choose_subtree(
         return child;
       }
     }
-    if constexpr (art_policy<Key, Value, HeapTag>::full_key_in_inode_path ||
-                  art_policy<Key, Value, HeapTag>::has_heap) {
+    if constexpr (art_policy<Key, Value, HeapTag>::full_key_in_inode_path) {
       const auto chain_start =
           static_cast<tree_depth<basic_art_key<Key>>>(depth + 1);
       if (chain_start < k.size()) {
@@ -1911,8 +1904,7 @@ bool db<Key, Value, HeapTag>::insert_internal_key_view(art_key_type insert_key,
     const auto key_prefix_length{key_prefix.length()};
     const auto shared_prefix_len{key_prefix.get_shared_length(remaining_key)};
     if (shared_prefix_len < key_prefix_length) {
-      if constexpr (art_policy::full_key_in_inode_path ||
-                    art_policy::has_heap) {
+      if constexpr (art_policy::full_key_in_inode_path) {
         const auto chain_start =
             static_cast<tree_depth_type>(depth + shared_prefix_len + 1);
         if (chain_start < insert_key.size()) {
@@ -2131,31 +2123,45 @@ UNODB_DETAIL_DISABLE_MSVC_WARNING(26815) bool db<
     // chain there, and only then reclaim the leaf and the chain nodes.  The
     // ancestor's shrink allocates a node and can throw: until it succeeds the
     // tree still points to the chain, so nothing may be freed yet.
-    boost::container::small_vector<inode_4*, 32> dead_chain;
-    dead_chain.push_back(node_val.template ptr<inode_4*>());
+    //
+    // The chain is node_val plus the nodes at *stack[j].slot for every
+    // j >= chain_top.  The slot at stack[j] lies inside the node at depth
+    // j - 1, so freeing the chain deepest first keeps every slot it still
+    // reads alive.  The topmost chain slot lies in the ancestor (or is root),
+    // which gets rewritten, so the topmost chain node is kept in top_chain.
+    // No extra container: remove() allocates nothing beyond what the shrink
+    // itself needs.
+    auto chain_top = stack.size();
+    auto top_chain = node_val;
+    const auto reclaim_chain_node =
+        [this](detail::node_ptr chain_node) noexcept {
+          const auto ri{art_policy::make_db_inode_unique_ptr(
+              chain_node.template ptr<inode_4*>(), *this)};
+#ifdef UNODB_DETAIL_WITH_STATS
+          account_shrinking_inode<node_type::I4>();
+#endif
+        };
     const auto reclaim_chain = [&]() noexcept {
       if constexpr (!art_policy::can_eliminate_leaf) {
         auto* const leaf{child_val.template ptr<leaf_type*>()};
         const auto rl{art_policy::reclaim_leaf_on_scope_exit(leaf, *this)};
       }
-      for (auto* const chain_node : dead_chain) {
-        const auto ri{art_policy::make_db_inode_unique_ptr(chain_node, *this)};
-#ifdef UNODB_DETAIL_WITH_STATS
-        account_shrinking_inode<node_type::I4>();
-#endif
+      reclaim_chain_node(node_val);
+      for (auto j = stack.size(); j-- > chain_top;) {
+        reclaim_chain_node(j == chain_top ? top_chain : *stack[j].slot);
       }
     };
 
-    while (!stack.empty()) {
-      const auto entry = stack.back();
-      stack.pop_back();
+    while (chain_top > 0) {
+      const auto entry = stack[chain_top - 1];
       const auto parent_val = *entry.slot;
       const auto ptype = parent_val.type();
       auto* const pinode{parent_val.template ptr<inode_type*>()};
       const auto pcount = pinode->get_children_count();
 
       if (pcount == 1 && ptype == node_type::I4) {
-        dead_chain.push_back(parent_val.template ptr<inode_4*>());
+        top_chain = parent_val;
+        --chain_top;
         continue;
       }
 
@@ -2592,8 +2598,7 @@ UNODB_DETAIL_DISABLE_GCC_WARNING("-Wsuggest-attribute=pure")
 template <typename Key, typename Value, typename HeapTag>
 typename db<Key, Value, HeapTag>::iterator::get_key_result
 db<Key, Value, HeapTag>::iterator::get_key() const
-    noexcept(!art_policy::has_heap ||
-             detail::nothrow_extract_key_v<HeapTag, Value>) {
+    noexcept(!art_policy::has_heap) {
   UNODB_DETAIL_ASSERT(valid());  // by contract
   if constexpr (art_policy::full_key_in_inode_path) {
     return transient_key_view{keybuf_.get_key_view()};
