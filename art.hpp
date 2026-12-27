@@ -2133,31 +2133,45 @@ UNODB_DETAIL_DISABLE_MSVC_WARNING(26815) bool db<
     // chain there, and only then reclaim the leaf and the chain nodes.  The
     // ancestor's shrink allocates a node and can throw: until it succeeds the
     // tree still points to the chain, so nothing may be freed yet.
-    boost::container::small_vector<inode_4*, 32> dead_chain;
-    dead_chain.push_back(node_val.template ptr<inode_4*>());
+    //
+    // The chain is node_val plus the nodes at *stack[j].slot for every
+    // j >= chain_top.  The slot at stack[j] lies inside the node at depth
+    // j - 1, so freeing the chain deepest first keeps every slot it still
+    // reads alive.  The topmost chain slot lies in the ancestor (or is root),
+    // which gets rewritten, so the topmost chain node is kept in top_chain.
+    // No extra container: remove() allocates nothing beyond what the shrink
+    // itself needs.
+    auto chain_top = stack.size();
+    auto top_chain = node_val;
+    const auto reclaim_chain_node =
+        [this](detail::node_ptr chain_node) noexcept {
+          const auto ri{art_policy::make_db_inode_unique_ptr(
+              chain_node.template ptr<inode_4*>(), *this)};
+#ifdef UNODB_DETAIL_WITH_STATS
+          account_shrinking_inode<node_type::I4>();
+#endif
+        };
     const auto reclaim_chain = [&]() noexcept {
       if constexpr (!art_policy::can_eliminate_leaf) {
         auto* const leaf{child_val.template ptr<leaf_type*>()};
         const auto rl{art_policy::reclaim_leaf_on_scope_exit(leaf, *this)};
       }
-      for (auto* const chain_node : dead_chain) {
-        const auto ri{art_policy::make_db_inode_unique_ptr(chain_node, *this)};
-#ifdef UNODB_DETAIL_WITH_STATS
-        account_shrinking_inode<node_type::I4>();
-#endif
+      reclaim_chain_node(node_val);
+      for (auto j = stack.size(); j-- > chain_top;) {
+        reclaim_chain_node(j == chain_top ? top_chain : *stack[j].slot);
       }
     };
 
-    while (!stack.empty()) {
-      const auto entry = stack.back();
-      stack.pop_back();
+    while (chain_top > 0) {
+      const auto entry = stack[chain_top - 1];
       const auto parent_val = *entry.slot;
       const auto ptype = parent_val.type();
       auto* const pinode{parent_val.template ptr<inode_type*>()};
       const auto pcount = pinode->get_children_count();
 
       if (pcount == 1 && ptype == node_type::I4) {
-        dead_chain.push_back(parent_val.template ptr<inode_4*>());
+        top_chain = parent_val;
+        --chain_top;
         continue;
       }
 
