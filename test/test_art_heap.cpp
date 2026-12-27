@@ -13,10 +13,13 @@
 #include <cstdint>
 #include <span>
 #include <tuple>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "art.hpp"
 #include "art_common.hpp"
 #include "gtest_utils.hpp"
 #include "olc_art.hpp"
@@ -24,13 +27,49 @@
 #include "qsbr_test_utils.hpp"
 #include "test_tuple_heap.hpp"
 
+namespace unodb::test {
+
+/// Heap whose extract_key() may throw: get_key() must not be noexcept.
+struct throwing_key_heap {
+  /// Satisfy the TupleHeap concept with a potentially throwing extract_key.
+  // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+  [[nodiscard]] unodb::key_view extract_key(std::uint64_t /*id*/,
+                                            unodb::key_encoder& /*buf*/) const;
+};
+
+}  // namespace unodb::test
+
 namespace {
 
 using unodb::test::encode_u64;
 using unodb::test::TestHeap;
+using unodb::test::throwing_key_heap;
 
 /// Alias for the heap-backed tree type.
 using heap_db = unodb::olc_db<unodb::key_view, std::uint64_t, TestHeap>;
+
+/// get_key() is noexcept exactly when the heap's extract_key() is, and the
+/// same on db and olc_db.
+template <template <typename, typename, typename> class Db>
+constexpr bool get_key_noexcept_matches_heap() noexcept {
+  using nothrow_it =
+      typename Db<unodb::key_view, std::uint64_t, TestHeap>::iterator;
+  using throwing_it =
+      typename Db<unodb::key_view, std::uint64_t, throwing_key_heap>::iterator;
+  return noexcept(std::declval<const nothrow_it&>().get_key()) &&
+         !noexcept(std::declval<const throwing_it&>().get_key());
+}
+
+static_assert(get_key_noexcept_matches_heap<unodb::db>());
+static_assert(get_key_noexcept_matches_heap<unodb::olc_db>());
+
+/// With a heap, both db flavours return the heap's key_view from get_key().
+static_assert(std::is_same_v<unodb::db<unodb::key_view, std::uint64_t,
+                                       TestHeap>::iterator::get_key_result,
+                             unodb::key_view>);
+static_assert(std::is_same_v<unodb::olc_db<unodb::key_view, std::uint64_t,
+                                           TestHeap>::iterator::get_key_result,
+                             unodb::key_view>);
 
 /// Test fixture providing QSBR context.
 UNODB_DETAIL_DISABLE_MSVC_WARNING(26432)
