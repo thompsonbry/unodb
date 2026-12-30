@@ -576,19 +576,9 @@ class olc_db final {
 
     /// Return the key associated with the current position of the iterator.
     ///
-    /// For full_key_in_inode_path trees, returns a transient_key_view that is
-    /// valid only until the next iterator movement.  With a heap, returns the
-    /// key_view from the heap's extract_key(), which may use an
-    /// iterator-owned buffer: the key is valid at least until the next
-    /// get_key() or iterator movement, and longer if the heap returns a view
-    /// into its own stable storage.  This throws only if the heap's
-    /// extract_key() can throw.  For other trees, returns a key_view into the
-    /// leaf (stable for the leaf's lifetime).
-    ///
     /// \pre The iterator MUST be valid().
     [[nodiscard]] get_key_result get_key() const
-        noexcept(!art_policy::has_heap ||
-                 detail::nothrow_extract_key_v<HeapTag, Value>);
+        noexcept(!art_policy::has_heap);
 
     /// Return the value_view associated with the current position of
     /// the iterator.
@@ -5030,8 +5020,7 @@ UNODB_DETAIL_DISABLE_GCC_WARNING("-Wsuggest-attribute=pure")
 template <typename Key, typename Value, typename HeapTag>
 typename olc_db<Key, Value, HeapTag>::iterator::get_key_result
 olc_db<Key, Value, HeapTag>::iterator::get_key() const
-    noexcept(!art_policy::has_heap ||
-             detail::nothrow_extract_key_v<HeapTag, Value>) {
+    noexcept(!art_policy::has_heap) {
   UNODB_DETAIL_ASSERT(valid());  // by contract
   if constexpr (art_policy::full_key_in_inode_path) {
     return transient_key_view{keybuf_.get_key_view()};
@@ -5039,7 +5028,8 @@ olc_db<Key, Value, HeapTag>::iterator::get_key() const
     // Heap mode: recover full key from the heap.
     const auto& node = stack_.top().node;
     const auto value_id = art_policy::unpack_value(node);
-    return db_.heap_.heap.extract_key(value_id, get_key_buf_);
+    const auto kv = db_.heap_.heap.extract_key(value_id, get_key_buf_);
+    return transient_key_view{kv};
   } else {
     const auto& e = stack_.top();
     const auto& node = e.node;
