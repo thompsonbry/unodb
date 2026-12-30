@@ -763,6 +763,8 @@ void remove_chain_shrink_oom_test(unsigned n_short, MakeLongKey make_long) {
       },
       [&](unodb::test::tree_verifier<TypeParam>& verifier) {
         verifier.check_absent_keys({long_key});
+        UNODB_ASSERT_FALSE(
+            TypeParam::key_found(verifier.get_db().get(long_key)));
       });
 }
 
