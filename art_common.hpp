@@ -110,7 +110,8 @@ inline constexpr bool is_heap_v =
     !std::is_void_v<Heap> && TupleHeap<Heap, Value>;
 
 /// Whether a TupleHeap's extract_key(), called with a const lvalue id as
-/// get_key() calls it, cannot throw.  False when \p Heap is not a TupleHeap.
+/// get_key() calls it, and the conversion of its result to key_view cannot
+/// throw.  False when \p Heap is not a TupleHeap.
 template <typename Heap, typename Value>
 inline constexpr bool nothrow_extract_key_v = false;
 
@@ -118,8 +119,8 @@ inline constexpr bool nothrow_extract_key_v = false;
 template <typename Heap, typename Value>
   requires TupleHeap<Heap, Value>
 inline constexpr bool nothrow_extract_key_v<Heap, Value> =
-    noexcept(std::declval<const Heap&>().extract_key(
-        std::declval<const Value&>(), std::declval<key_encoder&>()));
+    noexcept(static_cast<key_view>(std::declval<const Heap&>().extract_key(
+        std::declval<const Value&>(), std::declval<key_encoder&>())));
 
 /// Default leaf policy — matches the existing VIS (Value-In-Slot) behavior.
 ///

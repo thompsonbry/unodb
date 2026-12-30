@@ -37,12 +37,31 @@ struct throwing_key_heap {
                                             unodb::key_encoder& /*buf*/) const;
 };
 
+/// Result of throwing_conversion_heap::extract_key(): converting it to
+/// key_view may throw.
+struct throwing_key_proxy {
+  /// Convert to key_view; may throw.
+  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
+  operator unodb::key_view() const;
+};
+
+/// Heap whose extract_key() is noexcept but returns a proxy whose conversion
+/// to key_view may throw: get_key() must not be noexcept.
+struct throwing_conversion_heap {
+  /// Satisfy the TupleHeap concept with a nothrow call and a throwing
+  /// conversion.
+  // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+  [[nodiscard]] throwing_key_proxy extract_key(
+      std::uint64_t /*id*/, unodb::key_encoder& /*buf*/) const noexcept;
+};
+
 }  // namespace unodb::test
 
 namespace {
 
 using unodb::test::encode_u64;
 using unodb::test::TestHeap;
+using unodb::test::throwing_conversion_heap;
 using unodb::test::throwing_key_heap;
 
 /// Alias for the heap-backed tree type.
@@ -56,8 +75,12 @@ constexpr bool get_key_noexcept_matches_heap() noexcept {
       typename Db<unodb::key_view, std::uint64_t, TestHeap>::iterator;
   using throwing_it =
       typename Db<unodb::key_view, std::uint64_t, throwing_key_heap>::iterator;
+  using throwing_conversion_it =
+      typename Db<unodb::key_view, std::uint64_t,
+                  throwing_conversion_heap>::iterator;
   return noexcept(std::declval<const nothrow_it&>().get_key()) &&
-         !noexcept(std::declval<const throwing_it&>().get_key());
+         !noexcept(std::declval<const throwing_it&>().get_key()) &&
+         !noexcept(std::declval<const throwing_conversion_it&>().get_key());
 }
 
 static_assert(get_key_noexcept_matches_heap<unodb::db>());
