@@ -2619,8 +2619,7 @@ db<Key, Value, HeapTag>::iterator::get_key() const
     // or near-no-op (same tuple_id → same result).
     const auto& node = stack_.top().node;
     const auto value_id = art_policy::unpack_value(node);
-    const auto kv = db_.heap_.heap.extract_key(value_id, get_key_buf_);
-    return kv;
+    return db_.heap_.heap.extract_key(value_id, get_key_buf_);
   } else {
     const auto& e = stack_.top();
     const auto& node = e.node;

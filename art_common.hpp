@@ -109,9 +109,10 @@ template <typename Heap, typename Value>
 inline constexpr bool is_heap_v =
     !std::is_void_v<Heap> && TupleHeap<Heap, Value>;
 
-/// Whether a TupleHeap's extract_key(), called with a const lvalue id as
-/// get_key() calls it, and the conversion of its result to key_view cannot
-/// throw.  False when \p Heap is not a TupleHeap.
+/// Whether get_key()'s heap expression cannot throw: a TupleHeap's
+/// extract_key(), called with a const lvalue id as get_key() calls it, and
+/// the conversion of its result, without a copy, to key_view.  False when
+/// \p Heap is not a TupleHeap.
 template <typename Heap, typename Value>
 inline constexpr bool nothrow_extract_key_v = false;
 
