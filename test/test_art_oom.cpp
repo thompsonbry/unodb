@@ -721,7 +721,8 @@ class ARTRemoveChainOOMTest : public ::testing::Test {
 using ARTRemoveChainTypes = ::testing::Types<
     unodb::test::key_view_u64val_db, unodb::test::key_view_db,
     unodb::test::key_view_u64val_mutex_db, unodb::test::key_view_mutex_db,
-    unodb::test::key_view_u64val_olc_db, unodb::test::key_view_olc_db>;
+    unodb::test::key_view_u64val_olc_db, unodb::test::key_view_olc_db,
+    unodb::test::heap_db, unodb::test::heap_mutex_db, unodb::test::heap_olc_db>;
 
 UNODB_TYPED_TEST_SUITE(ARTRemoveChainOOMTest, ARTRemoveChainTypes)
 
@@ -752,7 +753,14 @@ void remove_chain_shrink_oom_test(unsigned n_short, MakeLongKey make_long,
       [&](unodb::test::tree_verifier<TypeParam>& verifier) {
         // The verifier dropped long_key before the remove threw; the tree
         // must still hold it with its value, and a retry must remove it.
-        ASSERT_VALUE_FOR_KEY(TypeParam, verifier.get_db(), long_key, v_long);
+        // With a heap the verifier stores tuple ids in insertion order from 0
+        // instead, and long_key was inserted after the n_short short keys.
+        if constexpr (TypeParam::has_heap) {
+          ASSERT_VALUE_FOR_KEY(TypeParam, verifier.get_db(), long_key,
+                               typename TypeParam::value_type{n_short});
+        } else {
+          ASSERT_VALUE_FOR_KEY(TypeParam, verifier.get_db(), long_key, v_long);
+        }
         UNODB_ASSERT_TRUE(verifier.get_db().remove(long_key));
         UNODB_ASSERT_FALSE(
             TypeParam::key_found(verifier.get_db().get(long_key)));
