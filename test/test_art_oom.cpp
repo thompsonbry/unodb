@@ -726,7 +726,8 @@ using ARTRemoveChainTypes = ::testing::Types<
 UNODB_TYPED_TEST_SUITE(ARTRemoveChainOOMTest, ARTRemoveChainTypes)
 
 template <class TypeParam, typename MakeLongKey>
-void remove_chain_shrink_oom_test(unsigned n_short, MakeLongKey make_long) {
+void remove_chain_shrink_oom_test(unsigned n_short, MakeLongKey make_long,
+                                  unsigned fail_limit = 2) {
   const auto v = unodb::test::get_test_value<TypeParam>(0);
   const auto v_long = unodb::test::get_test_value<TypeParam>(1);
 
@@ -740,7 +741,7 @@ void remove_chain_shrink_oom_test(unsigned n_short, MakeLongKey make_long) {
   const auto long_key = make_long(enc_long);
 
   oom_test<TypeParam>(
-      2,
+      fail_limit,
       [&](unodb::test::tree_verifier<TypeParam>& verifier) {
         for (const auto k : short_keys) verifier.insert(k, v);
         verifier.insert(long_key, v_long);
@@ -750,8 +751,12 @@ void remove_chain_shrink_oom_test(unsigned n_short, MakeLongKey make_long) {
       },
       [&](unodb::test::tree_verifier<TypeParam>& verifier) {
         // The verifier dropped long_key before the remove threw; the tree
-        // must still hold it with its value.
+        // must still hold it with its value, and a retry must remove it.
         ASSERT_VALUE_FOR_KEY(TypeParam, verifier.get_db(), long_key, v_long);
+        UNODB_ASSERT_TRUE(verifier.get_db().remove(long_key));
+        UNODB_ASSERT_FALSE(
+            TypeParam::key_found(verifier.get_db().get(long_key)));
+        verifier.check_present_values();
       },
       [&](unodb::test::tree_verifier<TypeParam>& verifier) {
         verifier.check_absent_keys({long_key});
@@ -767,6 +772,26 @@ constexpr auto one_node_chain_key = [](unodb::key_encoder& enc) {
 constexpr auto multi_node_chain_key = [](unodb::key_encoder& enc) {
   return unodb::test_data::make_key_26(enc, 0xF0, 1);
 };
+
+/// Words of \ref unodb::test_data::chain_key_filler in \ref deep_chain_key.
+inline constexpr unsigned deep_chain_words = 40;
+
+/// A 321-byte key that, alone below the root, builds about 40 chain nodes:
+/// more than the 32 entries remove() keeps on its stack before it allocates.
+constexpr auto deep_chain_key = [](unodb::key_encoder& enc) {
+  enc.reset().encode(std::uint8_t{0xF0});
+  for (unsigned i = 0; i < deep_chain_words; ++i)
+    enc.encode(unodb::test_data::chain_key_filler);
+  return enc.get_key_view();
+};
+
+/// Allocations a successful remove of \ref deep_chain_key makes from a
+/// minimum-size root (measured).  For db and mutex_db: the descent stack
+/// outgrowing its 32 inline entries, then the root shrink.  olc_db also grows
+/// the list of write guards it takes on the chain, which holds 16 inline.
+template <class TypeParam>
+inline constexpr unsigned deep_chain_remove_allocs =
+    unodb::test::is_olc_db<TypeParam> ? 4 : 2;
 
 UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveChainShrinkNode16) {
   remove_chain_shrink_oom_test<TypeParam>(4, one_node_chain_key);
@@ -790,6 +815,21 @@ UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveMultiNodeChainShrinkNode48) {
 
 UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveMultiNodeChainShrinkNode256) {
   remove_chain_shrink_oom_test<TypeParam>(48, multi_node_chain_key);
+}
+
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveDeepChainShrinkNode16) {
+  remove_chain_shrink_oom_test<TypeParam>(
+      4, deep_chain_key, deep_chain_remove_allocs<TypeParam> + 1);
+}
+
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveDeepChainShrinkNode48) {
+  remove_chain_shrink_oom_test<TypeParam>(
+      16, deep_chain_key, deep_chain_remove_allocs<TypeParam> + 1);
+}
+
+UNODB_TYPED_TEST(ARTRemoveChainOOMTest, RemoveDeepChainShrinkNode256) {
+  remove_chain_shrink_oom_test<TypeParam>(
+      48, deep_chain_key, deep_chain_remove_allocs<TypeParam> + 1);
 }
 
 // ===================================================================
