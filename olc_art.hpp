@@ -4650,7 +4650,7 @@ bool olc_db<Key, Value, HeapTag>::iterator::try_seek(art_key_type search_key,
         // unreachable at runtime but must compile for type correctness.
         const auto value_id = art_policy::unpack_value(node);
         key_encoder key_buf;
-        const auto kv = db_.heap_.heap.extract_key(value_id, key_buf);
+        const key_view kv = db_.heap_.heap.extract_key(value_id, key_buf);
         cmp_ = unodb::detail::compare(kv, k.get_key_view());
         // LCOV_EXCL_STOP
       } else {
@@ -5088,7 +5088,7 @@ int olc_db<Key, Value, HeapTag>::iterator::cmp(const art_key_type& akey) const
     // reuse it without a redundant extract_key call.
     const auto& node = stack_.top().node;
     const auto value_id = art_policy::unpack_value(node);
-    const auto kv = db_.heap_.heap.extract_key(value_id, get_key_buf_);
+    const key_view kv = db_.heap_.heap.extract_key(value_id, get_key_buf_);
     return unodb::detail::compare(kv, akey.get_key_view());
   } else {
     const auto& node = stack_.top().node;
