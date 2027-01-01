@@ -8,6 +8,7 @@
 
 #include "global.hpp"  // NOLINT(misc-include-cleaner)
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -49,8 +50,9 @@ struct throwing_key_proxy {
 /// throwing and cannot be copied, so a get_key() that copied it would not
 /// compile.
 struct uncopyable_key_proxy {
-  /// Construct an empty proxy.
-  constexpr uncopyable_key_proxy() noexcept = default;
+  /// Construct a proxy for \a key.
+  explicit constexpr uncopyable_key_proxy(unodb::key_view key) noexcept
+      : key_{key} {}
   /// Not copyable.
   uncopyable_key_proxy(const uncopyable_key_proxy&) = delete;
   /// Not copyable.
@@ -63,12 +65,20 @@ struct uncopyable_key_proxy {
   ~uncopyable_key_proxy() = default;
   /// Convert to key_view without throwing.
   // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
-  operator unodb::key_view() const noexcept { return {}; }
+  operator unodb::key_view() const noexcept { return key_; }
+
+ private:
+  /// The key this proxy converts to.
+  unodb::key_view key_;
 };
 
-/// Heap whose noexcept extract_key() returns a reference to an uncopyable
-/// proxy: get_key() must convert it in place, without a copy.
+/// One-tuple heap whose noexcept extract_key() returns a reference to an
+/// uncopyable proxy: get_key() must convert it in place, without a copy.
 struct copying_proxy_heap {
+  /// Construct a heap whose only tuple has key \a key.
+  explicit constexpr copying_proxy_heap(unodb::key_view key) noexcept
+      : proxy_{key} {}
+
   /// Satisfy the TupleHeap concept, returning a reference to a stored proxy.
   [[nodiscard]] const uncopyable_key_proxy& extract_key(
       std::uint64_t /*id*/, unodb::key_encoder& /*buf*/) const noexcept {
@@ -77,7 +87,7 @@ struct copying_proxy_heap {
 
  private:
   /// The proxy extract_key() returns.
-  uncopyable_key_proxy proxy_{};
+  uncopyable_key_proxy proxy_;
 };
 
 /// Heap whose extract_key() is noexcept but returns a proxy whose conversion
@@ -353,17 +363,34 @@ UNODB_TEST_F(HeapArtTest, ConcurrentInsertGet) {
   }
 }
 
-}  // namespace
+/// get_key() converts the heap's result to key_view in place: with a heap
+/// whose proxy cannot be copied this compiles, is noexcept and returns the
+/// key, on db and olc_db.
+template <class Db>
+void get_key_converts_heap_result_in_place() {
+  const auto key_bytes = encode_u64(42);
+  const unodb::key_view key{key_bytes.data(), key_bytes.size()};
+  const copying_proxy_heap heap{key};
+  Db db{heap};
+  UNODB_ASSERT_TRUE(db.insert(key, 0));
+  bool seen = false;
+  db.scan([&seen, key](const auto& visitor) noexcept {
+    static_assert(noexcept(visitor.get_key()));
+    const unodb::key_view found = visitor.get_key();
+    seen = std::ranges::equal(found, key);
+    return true;
+  });
+  UNODB_EXPECT_TRUE(seen);
+}
 
-// get_key() converts the heap's result in place: these instantiations do not
-// compile if it copies the result.
-template unodb::db<unodb::key_view, std::uint64_t,
-                   unodb::test::copying_proxy_heap>::iterator::get_key_result
-unodb::db<unodb::key_view, std::uint64_t,
-          unodb::test::copying_proxy_heap>::iterator::get_key() const noexcept;
-template unodb::olc_db<
-    unodb::key_view, std::uint64_t,
-    unodb::test::copying_proxy_heap>::iterator::get_key_result
-unodb::olc_db<unodb::key_view, std::uint64_t,
-              unodb::test::copying_proxy_heap>::iterator::get_key()
-    const noexcept;
+UNODB_TEST_F(HeapArtTest, GetKeyConvertsHeapResultInPlaceDb) {
+  get_key_converts_heap_result_in_place<
+      unodb::db<unodb::key_view, std::uint64_t, copying_proxy_heap>>();
+}
+
+UNODB_TEST_F(HeapArtTest, GetKeyConvertsHeapResultInPlaceOlcDb) {
+  get_key_converts_heap_result_in_place<
+      unodb::olc_db<unodb::key_view, std::uint64_t, copying_proxy_heap>>();
+}
+
+}  // namespace
