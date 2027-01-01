@@ -360,9 +360,10 @@ UNODB_TEST_F(HeapArtTest, ConcurrentInsertGet) {
 template unodb::db<unodb::key_view, std::uint64_t,
                    unodb::test::copying_proxy_heap>::iterator::get_key_result
 unodb::db<unodb::key_view, std::uint64_t,
-          unodb::test::copying_proxy_heap>::iterator::get_key() const;
+          unodb::test::copying_proxy_heap>::iterator::get_key() const noexcept;
 template unodb::olc_db<
     unodb::key_view, std::uint64_t,
     unodb::test::copying_proxy_heap>::iterator::get_key_result
 unodb::olc_db<unodb::key_view, std::uint64_t,
-              unodb::test::copying_proxy_heap>::iterator::get_key() const;
+              unodb::test::copying_proxy_heap>::iterator::get_key()
+    const noexcept;
